@@ -2,6 +2,31 @@
 
 Mock medical insurance CRM backend for the **Global Excel Indonesia 5-bot demo**.
 
+## Global Excel Cognify Integration
+
+```text
+CRM -> stable HTTPS API -> Cognify Tools -> 5 Bot Workflows
+```
+
+One shared CRM serves these tools: `verify_member`, `get_gop_status`, `get_member_case`, `get_document_status`, `get_pending_documents`, `get_claim`, `get_policy_coverage`, `create_escalation`, and `log_interaction`. `transfer_to_human` and `end_interaction` are Cognify-native.
+
+The five workflows are GOP admission/discharge status, pending GOP smart escalation, hospital ultrasound/SPT, document receipt confirmation, and claim rejection explanation/escalation. Tool schemas and examples are in `cognify/tool_manifest.json`; copy-paste setup is in `cognify/TOOL_SETUP.md`.
+
+```bash
+pip install -r requirements.txt
+python -m scripts.seed_db
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Docker:
+
+```bash
+docker build -t global-excel-crm .
+docker run --name global-excel-crm -p 8000:8000 --env-file .env -v crm-data:/app/data global-excel-crm
+```
+
+For volume-backed SQLite, set `DATABASE_URL=sqlite:////app/data/insurance_crm.db`. The container seeds only when the database has no member table. For hosted demos, set `CRM_API_KEY` and send it as `X-API-Key`; set `CORS_ORIGINS` to a comma-separated production allowlist. `/health`, `/docs`, and `/ui` remain public. Do not use ephemeral container storage for interaction and escalation persistence.
+
 ## Architecture (3-Tier)
 
 ```

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "api_prefix": "/api/v1/bot-tools",
+  "authentication": {
+    "type": "optional_api_key",
+    "header": "X-API-Key",
+    "environment_variable": "CRM_API_KEY"
+  },
+  "tools": [
+    {
+      "tool_name": "verify_member",
+      "description": "Verify a member using exact identifying information before disclosing protected case data.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/verify-member",
+      "required_inputs": ["full_name", "dob", "one of member_card_number or claim_number"],
+      "optional_inputs": ["member_card_number", "claim_number"],
+      "request_schema": {"type": "object", "properties": {"member_card_number": {"type": ["string", "null"]}, "claim_number": {"type": ["string", "null"]}, "full_name": {"type": "string"}, "dob": {"type": "string", "format": "date"}}},
+      "response_schema": {"type": "object", "required": ["verified"], "properties": {"verified": {"type": "boolean"}, "member_id": {"type": ["string", "null"]}, "member_card_number": {"type": ["string", "null"]}, "full_name": {"type": ["string", "null"]}, "dob": {"type": ["string", "null"], "format": "date"}, "status": {"type": ["string", "null"]}}},
+      "example_request": {"member_card_number": "8003456009", "full_name": "Chesly Agatha", "dob": "2020-08-15"},
+      "example_response": {"verified": true, "member_id": "MEM010", "member_card_number": "8003456009", "full_name": "Chesly Agatha", "dob": "2020-08-15", "status": "active"},
+      "bots": [1, 2, 3, 5]
+    },
+    {
+      "tool_name": "get_gop_status",
+      "description": "Return a deterministic structured GOP or pre-authorization result for a verified member.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/gop-status",
+      "required_inputs": ["member_id"],
+      "optional_inputs": ["case_number", "hospital_name", "scenario_key"],
+      "request_schema": {"type": "object", "required": ["member_id"], "properties": {"member_id": {"type": "string"}, "case_number": {"type": ["string", "null"]}, "hospital_name": {"type": ["string", "null"]}, "scenario_key": {"type": ["string", "null"]}}},
+      "response_schema": {"type": "object", "required": ["member_id", "preauth_number", "gop_status", "hospital_name", "requested_procedure", "required_actions"], "properties": {"member_id": {"type": "string"}, "case_number": {"type": ["string", "null"]}, "preauth_number": {"type": "string"}, "gop_status": {"type": "string"}, "hospital_name": {"type": "string"}, "hospital_match": {"type": ["boolean", "null"]}, "requested_procedure": {"type": "string"}, "approved_at": {"type": ["string", "null"], "format": "date-time"}, "delivery_status": {"type": ["string", "null"]}, "pending_requirement": {"type": ["string", "null"]}, "urgency": {"type": ["string", "null"]}, "current_stage": {"type": ["string", "null"]}, "required_actions": {"type": "array", "items": {"type": "string"}}}},
+      "example_request": {"member_id": "MEM010", "scenario_key": "gop_approved"},
+      "example_response": {"member_id": "MEM010", "case_number": "AB001", "preauth_number": "PA-GE-GOP-APPROVED", "gop_status": "approved", "hospital_name": "Siloam Hospital Bali", "hospital_match": null, "requested_procedure": "Inpatient admission", "approved_at": "2026-08-21T09:00:00", "delivery_status": "sent_to_hospital_admissions", "pending_requirement": null, "urgency": null, "current_stage": "Guarantee Letter delivered to hospital admissions", "required_actions": []},
+      "bots": [1, 2, 3]
+    },
+    {
+      "tool_name": "get_member_case",
+      "description": "Return the active structured case, pre-authorization, claim, policy, hospital, and stage for a verified member.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/member-case",
+      "required_inputs": ["member_id"],
+      "optional_inputs": ["case_number", "hospital_name", "scenario_key"],
+      "request_schema": {"type": "object", "required": ["member_id"], "properties": {"member_id": {"type": "string"}, "case_number": {"type": ["string", "null"]}, "hospital_name": {"type": ["string", "null"]}, "scenario_key": {"type": ["string", "null"]}}},
+      "response_schema": {"type": "object", "required": ["member_id", "hospital_name", "policy_number", "case_status", "current_stage"], "properties": {"member_id": {"type": "string"}, "case_number": {"type": ["string", "null"]}, "hospital_name": {"type": "string"}, "hospital_match": {"type": ["boolean", "null"]}, "policy_number": {"type": "string"}, "claim_number": {"type": ["string", "null"]}, "preauth_number": {"type": ["string", "null"]}, "case_status": {"type": "string"}, "gop_status": {"type": ["string", "null"]}, "current_stage": {"type": "string"}}},
+      "example_request": {"member_id": "MEM010", "hospital_name": "Brawijaya Hospital", "scenario_key": "hospital_ultrasound_spt"},
+      "example_response": {"member_id": "MEM010", "case_number": "AB001", "hospital_name": "Siloam Hospital Bali", "hospital_match": false, "policy_number": "POL-GE-CHESLY-001", "claim_number": null, "preauth_number": "PA-GE-SPT-ULTRASOUND", "case_status": "requested", "gop_status": "requested", "current_stage": "Awaiting SPT Form submission under the existing patient case"},
+      "bots": [3]
+    },
+    {
+      "tool_name": "get_document_status",
+      "description": "Return case-aware received-document history, receipt time, pending documents, and assessment state without assuming caller-listed files were received.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/document-status",
+      "required_inputs": ["one of member_id or member_card_number"],
+      "optional_inputs": ["member_id", "member_card_number", "case_number", "claim_number", "submitted_document_names", "submitted_at"],
+      "request_schema": {"type": "object", "properties": {"member_id": {"type": ["string", "null"]}, "member_card_number": {"type": ["string", "null"]}, "case_number": {"type": ["string", "null"]}, "claim_number": {"type": ["string", "null"]}, "submitted_document_names": {"type": "array", "items": {"type": "string"}}, "submitted_at": {"type": ["string", "null"], "format": "date-time"}}},
+      "response_schema": {"type": "object", "required": ["member_id", "received_documents", "pending_documents", "case_status", "additional_requirements"], "properties": {"member_id": {"type": "string"}, "case_number": {"type": ["string", "null"]}, "claim_number": {"type": ["string", "null"]}, "received_documents": {"type": "array", "items": {"type": "object"}}, "received_at": {"type": ["string", "null"], "format": "date-time"}, "pending_documents": {"type": "array", "items": {"type": "string"}}, "case_status": {"type": "string"}, "additional_requirements": {"type": "array", "items": {"type": "string"}}}},
+      "example_request": {"member_card_number": "8003456009", "case_number": "AB001", "submitted_document_names": ["Additional medical record from Dr Handoyo", "Full blood count", "USG report"], "submitted_at": "2026-08-21T10:00:00"},
+      "example_response": {"member_id": "MEM010", "case_number": "AB001", "claim_number": null, "received_documents": [{"document_name": "updated_medical_report", "status": "received", "received_at": "2026-08-21T10:15:00"}, {"document_name": "laboratory_results", "status": "received", "received_at": "2026-08-21T10:15:00"}], "received_at": "2026-08-21T10:15:00", "pending_documents": [], "case_status": "awaiting_assessment", "additional_requirements": []},
+      "bots": [4]
+    },
+    {
+      "tool_name": "get_pending_documents",
+      "description": "Return a clean structured list of currently pending document requirements.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/pending-documents",
+      "required_inputs": ["one of member_id or member_card_number"],
+      "optional_inputs": ["member_id", "member_card_number", "case_number", "claim_number"],
+      "request_schema": {"type": "object", "properties": {"member_id": {"type": ["string", "null"]}, "member_card_number": {"type": ["string", "null"]}, "case_number": {"type": ["string", "null"]}, "claim_number": {"type": ["string", "null"]}}},
+      "response_schema": {"type": "object", "required": ["member_id", "pending_documents"], "properties": {"member_id": {"type": "string"}, "pending_documents": {"type": "array", "items": {"type": "object", "required": ["document_id", "document_name", "related_entity_type", "related_entity_id", "requested_by"]}}}},
+      "example_request": {"member_card_number": "8003456009", "case_number": "AB001"},
+      "example_response": {"member_id": "MEM010", "pending_documents": []},
+      "bots": [4]
+    },
+    {
+      "tool_name": "get_claim",
+      "description": "Return structured claim status, medical labels, rejection reason, assessment notes, and coverage basis.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/claim",
+      "required_inputs": ["claim_number"],
+      "optional_inputs": [],
+      "request_schema": {"type": "object", "required": ["claim_number"], "properties": {"claim_number": {"type": "string"}}},
+      "response_schema": {"type": "object", "required": ["claim_number", "member_id", "claim_status"], "properties": {"claim_number": {"type": "string"}, "member_id": {"type": "string"}, "policy_number": {"type": ["string", "null"]}, "claim_status": {"type": "string"}, "hospital_name": {"type": ["string", "null"]}, "diagnosis": {"type": ["string", "null"]}, "procedure_name": {"type": ["string", "null"]}, "rejection_reason": {"type": ["string", "null"]}, "assessment_notes": {"type": ["string", "null"]}, "coverage_basis": {"type": ["string", "null"]}, "current_stage": {"type": ["string", "null"]}}},
+      "example_request": {"claim_number": "CLM-998823"},
+      "example_response": {"claim_number": "CLM-998823", "member_id": "MEM011", "policy_number": "POL-GE-SARAH-001", "claim_status": "rejected", "hospital_name": "Global Excel Demo Medical Centre", "diagnosis": "Condition assessed as pre-existing", "procedure_name": "Medically necessary inpatient treatment", "rejection_reason": "Treatment was assessed as related to a pre-existing condition excluded under the current policy.", "assessment_notes": "The submitted medical report records related symptoms before policy coverage became effective. The assessment uses documented symptom onset, not the later diagnosis date alone.", "coverage_basis": "Pre-existing condition exclusion EX-PED-001", "current_stage": "Rejected - policy exclusion applied"},
+      "bots": [5]
+    },
+    {
+      "tool_name": "get_policy_coverage",
+      "description": "Return structured policy exclusions and waiting periods for safe coverage explanations.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/policy-coverage",
+      "required_inputs": ["policy_number"],
+      "optional_inputs": [],
+      "request_schema": {"type": "object", "required": ["policy_number"], "properties": {"policy_number": {"type": "string"}}},
+      "response_schema": {"type": "object", "required": ["policy_number", "policy_status", "start_date", "end_date", "exclusions", "waiting_periods"], "properties": {"policy_number": {"type": "string"}, "policy_status": {"type": "string"}, "start_date": {"type": "string", "format": "date"}, "end_date": {"type": "string", "format": "date"}, "exclusions": {"type": "array", "items": {"type": "object"}}, "waiting_periods": {"type": "array", "items": {"type": "object"}}}},
+      "example_request": {"policy_number": "POL-GE-SARAH-001"},
+      "example_response": {"policy_number": "POL-GE-SARAH-001", "policy_status": "active", "start_date": "2026-02-22", "end_date": "2027-02-22", "exclusions": [{"exclusion_code": "EX-PED-001", "description": "Pre-existing conditions with documented symptom onset before coverage became effective", "permanent": false}], "waiting_periods": [{"period_type": "pre_existing_disease", "waiting_days": 730, "met": true, "description": "Masa tunggu penyakit bawaan / pre-existing"}]},
+      "bots": [5]
+    },
+    {
+      "tool_name": "create_escalation",
+      "description": "Create a complaint-backed escalation and return routing fields for handover.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/escalations",
+      "required_inputs": ["member_id", "category", "description"],
+      "optional_inputs": ["policy_number", "claim_number", "priority", "assigned_team"],
+      "request_schema": {"type": "object", "required": ["member_id", "category", "description"], "properties": {"member_id": {"type": "string"}, "policy_number": {"type": ["string", "null"]}, "claim_number": {"type": ["string", "null"]}, "category": {"type": "string"}, "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]}, "description": {"type": "string"}, "assigned_team": {"type": ["string", "null"]}}},
+      "response_schema": {"type": "object", "required": ["ticket_number", "status", "assigned_team", "priority", "created_at"], "properties": {"ticket_number": {"type": "string"}, "status": {"type": "string"}, "assigned_team": {"type": "string"}, "priority": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}},
+      "example_request": {"member_id": "MEM011", "policy_number": "POL-GE-SARAH-001", "claim_number": "CLM-998823", "category": "claim_rejection_review", "priority": "high", "description": "Caller disputes documented symptom onset and requests review.", "assigned_team": "Claims Specialist"},
+      "example_response": {"ticket_number": "TKT20260821120000000000", "status": "open", "assigned_team": "Claims Specialist", "priority": "high", "created_at": "2026-08-21T12:00:00"},
+      "bots": [1, 2, 3, 4, 5]
+    },
+    {
+      "tool_name": "log_interaction",
+      "description": "Persist a bot interaction summary and handover context in the shared CRM.",
+      "method": "POST",
+      "path": "/api/v1/bot-tools/interactions",
+      "required_inputs": ["member_id", "summary"],
+      "optional_inputs": ["channel", "bot_name", "intent", "transcript_snippet", "related_policy_number", "related_claim_number", "related_complaint_number", "sentiment", "handoff_to"],
+      "request_schema": {"type": "object", "required": ["member_id", "summary"], "properties": {"member_id": {"type": "string"}, "channel": {"type": "string", "default": "bot"}, "bot_name": {"type": ["string", "null"]}, "intent": {"type": ["string", "null"]}, "summary": {"type": "string"}, "transcript_snippet": {"type": ["string", "null"]}, "related_policy_number": {"type": ["string", "null"]}, "related_claim_number": {"type": ["string", "null"]}, "related_complaint_number": {"type": ["string", "null"]}, "sentiment": {"type": "string"}, "handoff_to": {"type": ["string", "null"]}}},
+      "response_schema": {"type": "object", "required": ["channel", "summary", "sentiment", "occurred_at"], "properties": {"channel": {"type": "string"}, "bot_name": {"type": ["string", "null"]}, "intent": {"type": ["string", "null"]}, "summary": {"type": "string"}, "transcript_snippet": {"type": ["string", "null"]}, "related_policy_number": {"type": ["string", "null"]}, "related_claim_number": {"type": ["string", "null"]}, "related_complaint_number": {"type": ["string", "null"]}, "sentiment": {"type": "string"}, "handoff_to": {"type": ["string", "null"]}, "occurred_at": {"type": "string", "format": "date-time"}}},
+      "example_request": {"member_id": "MEM010", "bot_name": "01_GOP_Admission_Discharge_Status", "intent": "gop_status", "summary": "Reported the verified CRM GOP result.", "sentiment": "neutral"},
+      "example_response": {"channel": "bot", "bot_name": "01_GOP_Admission_Discharge_Status", "direction": "inbound", "intent": "gop_status", "summary": "Reported the verified CRM GOP result.", "transcript_snippet": null, "related_policy_number": null, "related_claim_number": null, "related_complaint_number": null, "sentiment": "neutral", "handoff_to": null, "occurred_at": "2026-08-21T12:00:00"},
+      "bots": [1, 2, 3, 4, 5]
+    }
+  ],
+  "native_tools": [
+    {"tool_name": "transfer_to_human", "description": "Cognify-native human handover. This is not a CRM endpoint."},
+    {"tool_name": "end_interaction", "description": "Cognify-native silent hard end. This is not a CRM endpoint."}
+  ]
+}

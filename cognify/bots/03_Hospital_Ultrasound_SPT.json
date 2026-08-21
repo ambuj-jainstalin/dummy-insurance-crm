@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 2,
+  "name": "Hospital Call for Ultrasound Approval / SPT Procedure",
+  "initialState": "opening",
+  "variables": {
+    "caller_name": {"type": "string"},
+    "caller_hospital": {"type": "string"},
+    "member_card_number": {"type": "string"},
+    "full_name": {"type": "string"},
+    "dob": {"type": "date"},
+    "verification": {"type": "object"},
+    "gop_result": {"type": "object"},
+    "member_case": {"type": "object"},
+    "escalation": {"type": "object"},
+    "scenario_key": {"type": "string", "default": "hospital_ultrasound_spt", "hidden": true}
+  },
+  "tools": [
+    {"name": "verify_member", "kind": "crm"},
+    {"name": "get_gop_status", "kind": "crm"},
+    {"name": "get_member_case", "kind": "crm"},
+    {"name": "create_escalation", "kind": "crm"},
+    {"name": "transfer_to_human", "kind": "native"},
+    {"name": "log_interaction", "kind": "crm"},
+    {"name": "end_interaction", "kind": "native"}
+  ],
+  "states": [
+    {"id": "opening", "instructions": ["Greet the hospital caller and collect their name, hospital, patient member card, patient full name, and date of birth."], "transitions": [{"condition": "required details collected", "target": "verify"}]},
+    {
+      "id": "verify",
+      "instructions": ["Verify the patient before discussing the case."],
+      "actions": [{"type": "tool", "tool": "verify_member", "arguments": {"member_card_number": "{{member_card_number}}", "full_name": "{{full_name}}", "dob": "{{dob}}"}, "saveResponseAs": "verification"}],
+      "transitions": [
+        {"condition": "{{verification.verified}} is true", "target": "lookup_case"},
+        {"condition": "{{verification.verified}} is false", "target": "verification_failed"}
+      ]
+    },
+    {"id": "verification_failed", "instructions": ["Say the patient could not be verified and do not disclose case details."], "transitions": [{"condition": "after response", "target": "hard_end"}]},
+    {
+      "id": "lookup_case",
+      "instructions": ["Retrieve both the relevant case and approval-process record. The CRM hospital is authoritative."],
+      "actions": [
+        {"type": "tool", "tool": "get_member_case", "arguments": {"member_id": "{{verification.member_id}}", "hospital_name": "{{caller_hospital}}", "scenario_key": "{{scenario_key}}"}, "saveResponseAs": "member_case"},
+        {"type": "tool", "tool": "get_gop_status", "arguments": {"member_id": "{{verification.member_id}}", "hospital_name": "{{caller_hospital}}", "scenario_key": "{{scenario_key}}"}, "saveResponseAs": "gop_result"}
+      ],
+      "transitions": [
+        {"condition": "{{member_case.hospital_match}} is true", "target": "explain_spt"},
+        {"condition": "{{member_case.hospital_match}} is false or cannot be safely reconciled", "target": "hospital_mismatch_escalation"},
+        {"condition": "either CRM tool fails", "target": "hospital_mismatch_escalation"}
+      ]
+    },
+    {
+      "id": "explain_spt",
+      "instructions": ["Explain the SPT process using only {{gop_result.required_actions}} and the existing case in {{member_case}}. Do not add steps or promise approval. Confirm the request concerns persistent abdominal pain and vomiting only if the caller stated it."],
+      "actions": [{"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "03_Hospital_Ultrasound_SPT", "intent": "ultrasound_spt_process", "summary": "Explained CRM-provided SPT submission steps for the verified case.", "related_policy_number": "{{member_case.policy_number}}"}}],
+      "transitions": [{"condition": "after response", "target": "hard_end"}]
+    },
+    {
+      "id": "hospital_mismatch_escalation",
+      "instructions": ["Do not silently reconcile a caller hospital that differs from the CRM case hospital. Explain that a human must verify the provider relationship and preserve both hospital names."],
+      "actions": [
+        {"type": "tool", "tool": "create_escalation", "arguments": {"member_id": "{{verification.member_id}}", "policy_number": "{{member_case.policy_number}}", "category": "hospital_case_mismatch", "priority": "high", "description": "Caller {{caller_name}} reported hospital {{caller_hospital}}. Verified CRM case: {{member_case}}. Approval process data: {{gop_result}}.", "assigned_team": "Medical Operations"}, "saveResponseAs": "escalation"},
+        {"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "03_Hospital_Ultrasound_SPT", "intent": "hospital_case_mismatch", "summary": "Hospital identity could not be safely reconciled; transferred with verified case context.", "handoff_to": "Medical Operations"}},
+        {"type": "tool", "tool": "transfer_to_human", "arguments": {"queue": "Medical Operations", "context": "{{escalation}}", "skip_reverification": true}}
+      ],
+      "transitions": [{"condition": "transfer completes or fails", "target": "hard_end"}]
+    },
+    {"id": "hard_end", "instructions": ["Say nothing further. End silently."], "actions": [{"type": "tool", "tool": "end_interaction", "arguments": {}}], "transitions": []}
+  ]
+}
