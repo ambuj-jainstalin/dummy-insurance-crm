@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "name": "GOP Admission / Discharge Status",
+  "initialState": "opening",
+  "variables": {
+    "member_card_number": {"type": "string"},
+    "full_name": {"type": "string"},
+    "dob": {"type": "date"},
+    "verification": {"type": "object"},
+    "gop_result": {"type": "object"},
+    "escalation": {"type": "object"},
+    "scenario_key": {"type": "string", "default": "gop_approved", "hidden": true}
+  },
+  "tools": [
+    {"name": "verify_member", "kind": "crm"},
+    {"name": "get_gop_status", "kind": "crm"},
+    {"name": "create_escalation", "kind": "crm"},
+    {"name": "transfer_to_human", "kind": "native"},
+    {"name": "log_interaction", "kind": "crm"},
+    {"name": "end_interaction", "kind": "native"}
+  ],
+  "states": [
+    {
+      "id": "opening",
+      "instructions": ["Greet the caller and explain that member verification is required before any GOP information can be disclosed."],
+      "transitions": [{"condition": "after greeting", "target": "collect_identity"}]
+    },
+    {
+      "id": "collect_identity",
+      "instructions": ["Collect the patient member card number, full name, and date of birth. Confirm spelling when unclear."],
+      "transitions": [{"condition": "all identity fields collected", "target": "verify"}]
+    },
+    {
+      "id": "verify",
+      "instructions": ["Do not disclose GOP data until {{verification.verified}} is true."],
+      "actions": [
+        {"type": "tool", "tool": "verify_member", "arguments": {"member_card_number": "{{member_card_number}}", "full_name": "{{full_name}}", "dob": "{{dob}}"}, "saveResponseAs": "verification"}
+      ],
+      "transitions": [
+        {"condition": "{{verification.verified}} is true", "target": "lookup_gop"},
+        {"condition": "{{verification.verified}} is false", "target": "verification_failed"}
+      ]
+    },
+    {
+      "id": "verification_failed",
+      "instructions": ["Say that the supplied details could not be verified. Do not reveal which field failed."],
+      "transitions": [{"condition": "after response", "target": "hard_end"}]
+    },
+    {
+      "id": "lookup_gop",
+      "instructions": ["Retrieve the deterministic CRM GOP record selected by the hidden bot configuration."],
+      "actions": [
+        {"type": "tool", "tool": "get_gop_status", "arguments": {"member_id": "{{verification.member_id}}", "scenario_key": "{{scenario_key}}"}, "saveResponseAs": "gop_result"}
+      ],
+      "transitions": [
+        {"condition": "tool succeeds", "target": "report_status"},
+        {"condition": "tool fails or returns incomplete critical data", "target": "escalate"}
+      ]
+    },
+    {
+      "id": "report_status",
+      "instructions": ["Explain only the structured CRM result in {{gop_result}}. State the GOP status, approval time, hospital, and delivery status when present. Never invent missing fields."],
+      "actions": [
+        {"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "01_GOP_Admission_Discharge_Status", "intent": "gop_status", "summary": "Reported the verified CRM GOP result.", "related_policy_number": null, "sentiment": "neutral"}}
+      ],
+      "transitions": [{"condition": "after concise closing", "target": "hard_end"}]
+    },
+    {
+      "id": "escalate",
+      "instructions": ["Tell the caller that the GOP result needs human review. Preserve the verified member and CRM context."],
+      "actions": [
+        {"type": "tool", "tool": "create_escalation", "arguments": {"member_id": "{{verification.member_id}}", "category": "gop_status_review", "priority": "high", "description": "Verified GOP lookup could not return complete critical data. GOP context: {{gop_result}}"}, "saveResponseAs": "escalation"},
+        {"type": "tool", "tool": "transfer_to_human", "arguments": {"queue": "Medical Operations", "context": "{{escalation}}"}}
+      ],
+      "transitions": [{"condition": "transfer completes or fails", "target": "hard_end"}]
+    },
+    {
+      "id": "hard_end",
+      "instructions": ["Say nothing further. End silently."],
+      "actions": [{"type": "tool", "tool": "end_interaction", "arguments": {}}],
+      "transitions": []
+    }
+  ]
+}

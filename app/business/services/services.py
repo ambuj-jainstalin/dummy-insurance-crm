@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -296,12 +296,17 @@ class DocumentService:
         docs = self.documents.find_pending_by_member(member_id)
         return [DocumentOut.model_validate(d) for d in docs]
 
+    def list_all(self, member_id: str) -> list[DocumentOut]:
+        docs = self.documents.find_by_member(member_id)
+        return [DocumentOut.model_validate(d) for d in docs]
+
     def mark_received(self, document_id: int, file_url: str | None = None) -> DocumentOut | None:
         doc = self.documents.find_by_id(document_id)
         if not doc:
             return None
         doc.status = DocumentStatus.RECEIVED
         doc.received_date = date.today()
+        doc.received_at = datetime.utcnow()
         if file_url:
             doc.file_url = file_url
         updated = self.documents.update(doc)
@@ -338,7 +343,7 @@ class ComplaintService:
             claim = self.claims.find_by_claim_number(payload.claim_number)
             claim_id = claim.id if claim else None
 
-        ticket_number = f"TKT{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
+        ticket_number = f"TKT{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
         complaint = Complaint(
             ticket_number=ticket_number,
             member_id=payload.member_id,
@@ -349,11 +354,20 @@ class ComplaintService:
             status=ComplaintStatus.OPEN,
             escalation_level="L1",
             description=payload.description,
-            sla_target_date=date.today().replace(day=min(date.today().day + 3, 28)),
-            assigned_team="Customer Service",
+            sla_target_date=date.today() + timedelta(days=3),
+            assigned_team=payload.assigned_team or self._assigned_team(payload.category),
         )
         created = self.complaints.create(complaint)
         return ComplaintOut.model_validate(created)
+
+    @staticmethod
+    def _assigned_team(category: str) -> str:
+        category_key = category.casefold()
+        if "claim" in category_key:
+            return "Claims Specialist"
+        if "gop" in category_key or "discharge" in category_key:
+            return "Medical Operations"
+        return "Customer Service"
 
 
 class InteractionService:

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 2,
+  "name": "Pending GOP + Smart Contextual Human Handover",
+  "initialState": "opening",
+  "variables": {
+    "member_card_number": {"type": "string"},
+    "full_name": {"type": "string"},
+    "dob": {"type": "date"},
+    "verification": {"type": "object"},
+    "gop_result": {"type": "object"},
+    "caller_objection": {"type": "string"},
+    "conversation_summary": {"type": "string"},
+    "escalation": {"type": "object"},
+    "scenario_key": {"type": "string", "default": "gop_pending", "hidden": true}
+  },
+  "tools": [
+    {"name": "verify_member", "kind": "crm"},
+    {"name": "get_gop_status", "kind": "crm"},
+    {"name": "create_escalation", "kind": "crm"},
+    {"name": "transfer_to_human", "kind": "native"},
+    {"name": "log_interaction", "kind": "crm"},
+    {"name": "end_interaction", "kind": "native"}
+  ],
+  "states": [
+    {"id": "opening", "instructions": ["Greet the caller and explain that patient verification is required before discussing the discharge GOP."], "transitions": [{"condition": "after greeting", "target": "collect_identity"}]},
+    {"id": "collect_identity", "instructions": ["Collect member card number, patient full name, and date of birth."], "transitions": [{"condition": "identity fields collected", "target": "verify"}]},
+    {
+      "id": "verify",
+      "instructions": ["Do not disclose GOP information unless CRM verification succeeds."],
+      "actions": [{"type": "tool", "tool": "verify_member", "arguments": {"member_card_number": "{{member_card_number}}", "full_name": "{{full_name}}", "dob": "{{dob}}"}, "saveResponseAs": "verification"}],
+      "transitions": [
+        {"condition": "{{verification.verified}} is true", "target": "lookup_pending_gop"},
+        {"condition": "{{verification.verified}} is false", "target": "verification_failed"}
+      ]
+    },
+    {"id": "verification_failed", "instructions": ["Say the details could not be verified without identifying the mismatched field."], "transitions": [{"condition": "after response", "target": "hard_end"}]},
+    {
+      "id": "lookup_pending_gop",
+      "instructions": ["Retrieve the deterministic pending discharge GOP selected by the hidden scenario key."],
+      "actions": [{"type": "tool", "tool": "get_gop_status", "arguments": {"member_id": "{{verification.member_id}}", "scenario_key": "{{scenario_key}}"}, "saveResponseAs": "gop_result"}],
+      "transitions": [
+        {"condition": "tool succeeds", "target": "report_pending"},
+        {"condition": "tool fails", "target": "escalate"}
+      ]
+    },
+    {
+      "id": "report_pending",
+      "instructions": ["Explain the structured status and pending requirement in {{gop_result}}. Do not blame the hospital or physician and do not infer beyond CRM data. Ask whether the caller needs anything else."],
+      "transitions": [
+        {"condition": "caller says hospital already submitted everything, disputes CRM, or emphasizes urgent discharge", "target": "capture_objection"},
+        {"condition": "caller accepts status", "target": "log_and_close"}
+      ]
+    },
+    {
+      "id": "capture_objection",
+      "instructions": ["Capture the caller's exact hospital-versus-CRM discrepancy and urgent discharge context in {{caller_objection}}. Do not make the caller repeat verification."],
+      "transitions": [{"condition": "objection captured", "target": "escalate"}]
+    },
+    {
+      "id": "escalate",
+      "instructions": ["Create one high-priority escalation containing the verified patient, hospital, case/GOP, CRM pending requirement, discrepancy, urgency, and {{conversation_summary}}. Then transfer with the complete context."],
+      "actions": [
+        {"type": "tool", "tool": "create_escalation", "arguments": {"member_id": "{{verification.member_id}}", "category": "urgent_discharge_gop_discrepancy", "priority": "critical", "description": "Verified patient and GOP: {{gop_result}}. Hospital-versus-CRM discrepancy: {{caller_objection}}. Conversation summary: {{conversation_summary}}", "assigned_team": "Medical Operations"}, "saveResponseAs": "escalation"},
+        {"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "02_Pending_GOP_Smart_Escalation", "intent": "urgent_discharge_escalation", "summary": "{{conversation_summary}}", "sentiment": "negative", "handoff_to": "Medical Operations"}},
+        {"type": "tool", "tool": "transfer_to_human", "arguments": {"queue": "Medical Operations", "context": "{{escalation}}", "skip_reverification": true}}
+      ],
+      "transitions": [{"condition": "transfer completes or fails", "target": "hard_end"}]
+    },
+    {
+      "id": "log_and_close",
+      "instructions": ["Close politely after reporting only the CRM status."],
+      "actions": [{"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "02_Pending_GOP_Smart_Escalation", "intent": "pending_gop_status", "summary": "Reported pending GOP status and CRM requirement."}}],
+      "transitions": [{"condition": "after closing", "target": "hard_end"}]
+    },
+    {"id": "hard_end", "instructions": ["Say nothing further. End silently."], "actions": [{"type": "tool", "tool": "end_interaction", "arguments": {}}], "transitions": []}
+  ]
+}

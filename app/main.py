@@ -1,12 +1,14 @@
 from pathlib import Path
+import hmac
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.presentation.routes.api import router
+from app.presentation.routes.bot_tools import router as bot_tools_router
 from app.presentation.routes.web import router as web_router
 from app.presentation.schemas.schemas import HealthResponse
 
@@ -21,14 +23,29 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=settings.cors_origin_list != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def api_key_auth(request: Request, call_next):
+    """Protect CRM APIs only when CRM_API_KEY is configured."""
+    if (
+        request.method != "OPTIONS"
+        and request.url.path.startswith(settings.api_prefix)
+        and settings.crm_api_key
+    ):
+        supplied_key = request.headers.get("X-API-Key", "")
+        if not hmac.compare_digest(supplied_key, settings.crm_api_key):
+            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key"})
+    return await call_next(request)
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(router)
+app.include_router(bot_tools_router)
 app.include_router(web_router)
 
 

@@ -133,6 +133,11 @@ def list_pending_documents(member_id: str, db: Session = Depends(get_db)):
     return DocumentService(db).list_pending(member_id)
 
 
+@router.get("/members/{member_id}/documents", response_model=list[DocumentOut])
+def list_documents(member_id: str, db: Session = Depends(get_db)):
+    return DocumentService(db).list_all(member_id)
+
+
 @router.post("/documents/{document_id}/upload", response_model=DocumentOut)
 def upload_document(document_id: int, payload: DocumentUploadRequest, db: Session = Depends(get_db)):
     doc = DocumentService(db).mark_received(document_id, file_url=payload.file_url)

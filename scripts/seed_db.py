@@ -1,5 +1,5 @@
 """Seed script for Indonesia insurance CRM mock database."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from app.data.database import Base, SessionLocal, engine
 from app.data.models.entities import (
@@ -125,6 +125,19 @@ def _seed_hospitals(db):
             specialties="general medicine",
             contact_phone="0614147000",
             provider_code="ID-PRM005",
+        ),
+        NetworkHospital(
+            hospital_id="HSP006",
+            name="Siloam Hospital Bali",
+            address="Jl. Sunset Road No. 818",
+            city="Denpasar",
+            state="Bali",
+            pincode="80361",
+            network_tier="tier_1",
+            cashless_enabled=True,
+            specialties="pediatrics,general surgery,radiology,emergency",
+            contact_phone="0361779900",
+            provider_code="ID-SLM006",
         ),
     ]
     db.add_all(hospitals)
@@ -1170,6 +1183,284 @@ def _seed_personas(db):
     _add_standard_exclusions(db, p9.id)
     _add_waiting_periods(db, p9.id)
     _link_policy_hospitals(db, p9.id)
+
+    # Global Excel Cognify scenarios 1-4: Chesly Agatha
+    chesly = Member(
+        member_id="MEM010",
+        full_name="Chesly Agatha",
+        dob=d(2020, 8, 15),
+        gender="female",
+        mobile="081299900010",
+        email="chesly.agatha.demo@example.com",
+        address_line="Jl. Sunset Road No. 10",
+        city="Denpasar",
+        state="Bali",
+        pincode="80361",
+        kyc_status=KycStatus.VERIFIED,
+        member_type=MemberType.DEPENDENT,
+        relationship_to_primary=RelationshipType.CHILD,
+        health_card_number="8003456009",
+        tpa_member_id="GE-8003456009",
+        status=MemberStatus.ACTIVE,
+    )
+    db.add(chesly)
+    db.flush()
+
+    chesly_policy = Policy(
+        policy_number="POL-GE-CHESLY-001",
+        product_name="Global Excel Family Health Demo",
+        product_code="GE-FAM",
+        policy_type=PolicyType.FAMILY_FLOATER,
+        status=PolicyStatus.ACTIVE,
+        start_date=today - timedelta(days=120),
+        end_date=today + timedelta(days=245),
+        renewal_date=today + timedelta(days=246),
+        original_inception_date=today - timedelta(days=850),
+        times_renewed=2,
+        premium_amount=18_000_000,
+        premium_frequency=PremiumFrequency.ANNUAL,
+        premium_payment_status=PaymentStatus.PAID,
+        last_premium_paid_date=today - timedelta(days=125),
+        sum_insured=500_000_000,
+        geographic_coverage="indonesia",
+        co_pay_percent=0,
+        tpa_name="Global Excel Indonesia",
+        tpa_id="GEI001",
+        tpa_helpline="1500-789",
+        insurer_name="Global Excel Indonesia",
+        branch_code="DPS-DEMO",
+    )
+    db.add(chesly_policy)
+    db.flush()
+    db.add(
+        PolicyMember(
+            policy_id=chesly_policy.id,
+            member_id=chesly.member_id,
+            role="dependent",
+            covered_from=chesly_policy.start_date,
+            covered_to=chesly_policy.end_date,
+        )
+    )
+    db.add(
+        PolicyUtilization(
+            policy_id=chesly_policy.id,
+            policy_year=str(today.year),
+            sum_insured_total=500_000_000,
+            sum_insured_utilized=0,
+            sum_insured_remaining=500_000_000,
+            restoration_remaining=500_000_000,
+        )
+    )
+    _add_standard_benefits(db, chesly_policy.id, 500_000_000)
+    _add_standard_treatments(db, chesly_policy.id)
+    _add_standard_exclusions(db, chesly_policy.id)
+    _add_waiting_periods(db, chesly_policy.id)
+    _link_policy_hospitals(db, chesly_policy.id)
+
+    db.add_all(
+        [
+            PreAuth(
+                preauth_number="PA-GE-GOP-APPROVED",
+                case_number="AB001",
+                scenario_key="gop_approved",
+                policy_id=chesly_policy.id,
+                member_id=chesly.member_id,
+                hospital_id="HSP006",
+                hospital_name="Siloam Hospital Bali",
+                requested_procedure="Inpatient admission",
+                requested_amount=75_000_000,
+                status=PreAuthStatus.APPROVED,
+                approved_amount=75_000_000,
+                validity_from=today,
+                validity_to=today + timedelta(days=5),
+                approved_at=datetime.combine(today, time(9, 0)),
+                delivery_status="sent_to_hospital_admissions",
+                current_stage="Guarantee Letter delivered to hospital admissions",
+            ),
+            PreAuth(
+                preauth_number="PA-GE-GOP-PENDING",
+                case_number="AB002",
+                scenario_key="gop_pending",
+                policy_id=chesly_policy.id,
+                member_id=chesly.member_id,
+                hospital_id="HSP006",
+                hospital_name="Siloam Hospital Bali",
+                requested_procedure="Inpatient discharge",
+                requested_amount=75_000_000,
+                status=PreAuthStatus.REQUESTED,
+                approved_amount=0,
+                pending_requirement="Final medical report from the attending physician",
+                urgency="urgent_discharge",
+                current_stage="Awaiting final medical report before discharge GOP assessment",
+            ),
+            PreAuth(
+                preauth_number="PA-GE-SPT-ULTRASOUND",
+                case_number="AB001",
+                scenario_key="hospital_ultrasound_spt",
+                policy_id=chesly_policy.id,
+                member_id=chesly.member_id,
+                hospital_id="HSP006",
+                hospital_name="Siloam Hospital Bali",
+                requested_procedure="Abdominal ultrasound",
+                requested_amount=3_500_000,
+                status=PreAuthStatus.REQUESTED,
+                approved_amount=0,
+                pending_requirement="SPT submission for abdominal ultrasound approval",
+                current_stage="Awaiting SPT Form submission under the existing patient case",
+                required_actions_json='["Submit the SPT Form from the Hospital Portal", "Include the clinical indication", "Include the estimated procedure cost", "Upload the form under the existing patient case"]',
+            ),
+        ]
+    )
+
+    received_at = datetime.combine(today, time(10, 15))
+    db.add_all(
+        [
+            Document(
+                related_entity_type="case",
+                related_entity_id="AB001",
+                document_type="updated_medical_report",
+                status=DocumentStatus.RECEIVED,
+                requested_date=today,
+                received_date=today,
+                received_at=received_at,
+                requested_by="medical_assessor",
+                member_id=chesly.member_id,
+            ),
+            Document(
+                related_entity_type="case",
+                related_entity_id="AB001",
+                document_type="laboratory_results",
+                status=DocumentStatus.RECEIVED,
+                requested_date=today,
+                received_date=today,
+                received_at=received_at,
+                requested_by="medical_assessor",
+                member_id=chesly.member_id,
+            ),
+        ]
+    )
+
+    # Global Excel Cognify scenario 5: Sarah J claim rejection
+    sarah = Member(
+        member_id="MEM011",
+        full_name="Sarah J",
+        dob=d(1985, 5, 12),
+        gender="female",
+        mobile="081299900011",
+        email="sarah.j.demo@example.com",
+        address_line="Jl. Gatot Subroto No. 11",
+        city="Jakarta",
+        state="DKI Jakarta",
+        pincode="12930",
+        kyc_status=KycStatus.VERIFIED,
+        health_card_number="8003456010",
+        tpa_member_id="GE-8003456010",
+        status=MemberStatus.ACTIVE,
+    )
+    db.add(sarah)
+    db.flush()
+
+    sarah_policy = Policy(
+        policy_number="POL-GE-SARAH-001",
+        product_name="Global Excel Individual Health Demo",
+        product_code="GE-IND",
+        policy_type=PolicyType.INDIVIDUAL,
+        status=PolicyStatus.ACTIVE,
+        start_date=today - timedelta(days=180),
+        end_date=today + timedelta(days=185),
+        renewal_date=today + timedelta(days=186),
+        original_inception_date=today - timedelta(days=180),
+        times_renewed=0,
+        premium_amount=14_000_000,
+        premium_frequency=PremiumFrequency.ANNUAL,
+        premium_payment_status=PaymentStatus.PAID,
+        last_premium_paid_date=today - timedelta(days=185),
+        sum_insured=300_000_000,
+        geographic_coverage="indonesia",
+        co_pay_percent=10,
+        tpa_name="Global Excel Indonesia",
+        tpa_id="GEI001",
+        tpa_helpline="1500-789",
+        insurer_name="Global Excel Indonesia",
+        branch_code="JKT-DEMO",
+    )
+    db.add(sarah_policy)
+    db.flush()
+    db.add(
+        PolicyMember(
+            policy_id=sarah_policy.id,
+            member_id=sarah.member_id,
+            role="primary",
+            covered_from=sarah_policy.start_date,
+            covered_to=sarah_policy.end_date,
+            pre_existing_disease_declared=False,
+        )
+    )
+    db.add(
+        PolicyUtilization(
+            policy_id=sarah_policy.id,
+            policy_year=str(today.year),
+            sum_insured_total=300_000_000,
+            sum_insured_utilized=0,
+            sum_insured_remaining=300_000_000,
+            restoration_remaining=300_000_000,
+        )
+    )
+    _add_standard_benefits(db, sarah_policy.id, 300_000_000)
+    _add_standard_treatments(db, sarah_policy.id)
+    _add_standard_exclusions(db, sarah_policy.id)
+    _add_waiting_periods(db, sarah_policy.id)
+    db.add(
+        Exclusion(
+            policy_id=sarah_policy.id,
+            exclusion_code="EX-PED-001",
+            description="Pre-existing conditions with documented symptom onset before coverage became effective",
+            permanent=False,
+        )
+    )
+    _link_policy_hospitals(db, sarah_policy.id)
+
+    rejected_claim = Claim(
+        claim_number="CLM-998823",
+        policy_id=sarah_policy.id,
+        member_id=sarah.member_id,
+        claim_type=ClaimType.REIMBURSEMENT,
+        status=ClaimStatus.REJECTED,
+        hospital_name="Global Excel Demo Medical Centre",
+        admission_date=today - timedelta(days=30),
+        discharge_date=today - timedelta(days=27),
+        diagnosis="Condition assessed as pre-existing",
+        procedure_name="Medically necessary inpatient treatment",
+        claimed_amount=48_000_000,
+        approved_amount=0,
+        deduction_amount=48_000_000,
+        deduction_reasons="Claim excluded because the assessed condition is pre-existing under the current policy.",
+        settlement_amount=0,
+        current_stage="Rejected - policy exclusion applied",
+        rejection_reason="Treatment was assessed as related to a pre-existing condition excluded under the current policy.",
+        assessment_notes="The submitted medical report records related symptoms before policy coverage became effective. The assessment uses documented symptom onset, not the later diagnosis date alone.",
+        coverage_basis="Pre-existing condition exclusion EX-PED-001",
+        assigned_adjuster="Claims Medical Assessment Team",
+    )
+    db.add(rejected_claim)
+    db.flush()
+    db.add_all(
+        [
+            ClaimTimeline(
+                claim_id=rejected_claim.id,
+                status="submitted",
+                stage="Claim and medical report received",
+                occurred_at=datetime.combine(today - timedelta(days=20), time(10, 0)),
+            ),
+            ClaimTimeline(
+                claim_id=rejected_claim.id,
+                status="rejected",
+                stage="Pre-existing condition exclusion applied after medical assessment",
+                notes="Decision concerns policy coverage, not whether the treatment was medically necessary.",
+                occurred_at=datetime.combine(today - timedelta(days=15), time(15, 30)),
+            ),
+        ]
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "name": "Document Receipt Confirmation",
+  "initialState": "opening",
+  "variables": {
+    "caller_name": {"type": "string"},
+    "caller_hospital": {"type": "string"},
+    "member_card_number": {"type": "string"},
+    "case_number": {"type": "string"},
+    "submitted_document_names": {"type": "array"},
+    "submitted_at": {"type": "datetime"},
+    "document_status": {"type": "object"},
+    "pending_result": {"type": "object"},
+    "conversation_summary": {"type": "string"},
+    "escalation": {"type": "object"}
+  },
+  "tools": [
+    {"name": "get_document_status", "kind": "crm"},
+    {"name": "get_pending_documents", "kind": "crm"},
+    {"name": "create_escalation", "kind": "crm"},
+    {"name": "transfer_to_human", "kind": "native"},
+    {"name": "log_interaction", "kind": "crm"},
+    {"name": "end_interaction", "kind": "native"}
+  ],
+  "states": [
+    {"id": "opening", "instructions": ["Greet the hospital caller. Collect caller name, hospital, member card, case number, documents they say were submitted, and approximate submission time."], "transitions": [{"condition": "lookup fields collected", "target": "lookup_documents"}]},
+    {
+      "id": "lookup_documents",
+      "instructions": ["Retrieve recorded document history and pending requirements. The caller's list is a claim to compare, not proof of receipt."],
+      "actions": [
+        {"type": "tool", "tool": "get_document_status", "arguments": {"member_card_number": "{{member_card_number}}", "case_number": "{{case_number}}", "submitted_document_names": "{{submitted_document_names}}", "submitted_at": "{{submitted_at}}"}, "saveResponseAs": "document_status"},
+        {"type": "tool", "tool": "get_pending_documents", "arguments": {"member_card_number": "{{member_card_number}}", "case_number": "{{case_number}}"}, "saveResponseAs": "pending_result"}
+      ],
+      "transitions": [
+        {"condition": "both tools succeed", "target": "report_receipt"},
+        {"condition": "a tool fails or critical data is missing", "target": "escalate"}
+      ]
+    },
+    {
+      "id": "report_receipt",
+      "instructions": ["State only the received document names and receipt time recorded in {{document_status}}. Explicitly avoid confirming every item in {{submitted_document_names}} unless present in the CRM response. Then state pending requirements from {{pending_result}} and the CRM case status. Never invent additional requirements."],
+      "actions": [{"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{document_status.member_id}}", "bot_name": "04_Document_Receipt_Confirmation", "intent": "document_receipt_status", "summary": "Reported CRM-recorded received documents, receipt time, pending requirements, and assessment status."}}],
+      "transitions": [
+        {"condition": "caller disputes the record or requests urgent review for scheduled surgery", "target": "escalate"},
+        {"condition": "caller accepts the answer", "target": "hard_end"}
+      ]
+    },
+    {
+      "id": "escalate",
+      "instructions": ["Preserve the caller-submitted list, recorded received list, pending requirements, surgery urgency, and {{conversation_summary}} without claiming an unrecorded document was received."],
+      "actions": [
+        {"type": "tool", "tool": "create_escalation", "arguments": {"member_id": "{{document_status.member_id}}", "category": "urgent_document_assessment", "priority": "high", "description": "Hospital {{caller_hospital}} caller {{caller_name}}. Caller submission: {{submitted_document_names}} at {{submitted_at}}. CRM document status: {{document_status}}. Pending result: {{pending_result}}. Summary: {{conversation_summary}}", "assigned_team": "Medical Operations"}, "saveResponseAs": "escalation"},
+        {"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{document_status.member_id}}", "bot_name": "04_Document_Receipt_Confirmation", "intent": "document_status_escalation", "summary": "{{conversation_summary}}", "handoff_to": "Medical Operations"}},
+        {"type": "tool", "tool": "transfer_to_human", "arguments": {"queue": "Medical Operations", "context": "{{escalation}}"}}
+      ],
+      "transitions": [{"condition": "transfer completes or fails", "target": "hard_end"}]
+    },
+    {"id": "hard_end", "instructions": ["Say nothing further. End silently."], "actions": [{"type": "tool", "tool": "end_interaction", "arguments": {}}], "transitions": []}
+  ]
+}

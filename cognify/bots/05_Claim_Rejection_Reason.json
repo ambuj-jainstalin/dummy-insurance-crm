@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "name": "Claim Rejection Reason + Claims Specialist Escalation",
+  "initialState": "opening",
+  "variables": {
+    "claim_number": {"type": "string"},
+    "full_name": {"type": "string"},
+    "dob": {"type": "date"},
+    "verification": {"type": "object"},
+    "claim_result": {"type": "object"},
+    "coverage_result": {"type": "object"},
+    "caller_dispute": {"type": "string"},
+    "conversation_summary": {"type": "string"},
+    "escalation": {"type": "object"}
+  },
+  "tools": [
+    {"name": "verify_member", "kind": "crm"},
+    {"name": "get_claim", "kind": "crm"},
+    {"name": "get_policy_coverage", "kind": "crm"},
+    {"name": "create_escalation", "kind": "crm"},
+    {"name": "transfer_to_human", "kind": "native"},
+    {"name": "log_interaction", "kind": "crm"},
+    {"name": "end_interaction", "kind": "native"}
+  ],
+  "states": [
+    {"id": "opening", "instructions": ["Greet the caller and collect claim number, customer full name, and date of birth. Explain that verification is required before claim details can be discussed."], "transitions": [{"condition": "identity and claim fields collected", "target": "verify"}]},
+    {
+      "id": "verify",
+      "instructions": ["Verify the member through the claim reference and supplied identity. Do not disclose the claim before success."],
+      "actions": [{"type": "tool", "tool": "verify_member", "arguments": {"claim_number": "{{claim_number}}", "full_name": "{{full_name}}", "dob": "{{dob}}"}, "saveResponseAs": "verification"}],
+      "transitions": [
+        {"condition": "{{verification.verified}} is true", "target": "lookup_claim"},
+        {"condition": "{{verification.verified}} is false", "target": "verification_failed"}
+      ]
+    },
+    {"id": "verification_failed", "instructions": ["Say the supplied details could not be verified without identifying the mismatched field."], "transitions": [{"condition": "after response", "target": "hard_end"}]},
+    {
+      "id": "lookup_claim",
+      "instructions": ["Retrieve the structured claim result."],
+      "actions": [{"type": "tool", "tool": "get_claim", "arguments": {"claim_number": "{{claim_number}}"}, "saveResponseAs": "claim_result"}],
+      "transitions": [
+        {"condition": "claim returned with policy number", "target": "lookup_coverage"},
+        {"condition": "tool fails or rejection fields are incomplete", "target": "escalate"}
+      ]
+    },
+    {
+      "id": "lookup_coverage",
+      "instructions": ["Retrieve structured exclusions and waiting-period data for the returned policy."],
+      "actions": [{"type": "tool", "tool": "get_policy_coverage", "arguments": {"policy_number": "{{claim_result.policy_number}}"}, "saveResponseAs": "coverage_result"}],
+      "transitions": [
+        {"condition": "tool succeeds", "target": "explain_rejection"},
+        {"condition": "tool fails", "target": "escalate"}
+      ]
+    },
+    {
+      "id": "explain_rejection",
+      "instructions": ["Explain only the rejection reason, assessment notes, and coverage basis in {{claim_result}}, supported by exclusions or waiting periods in {{coverage_result}}. Clarify that the decision concerns policy coverage, not whether treatment was medically necessary, only when supported by those CRM fields. Do not infer medical facts."],
+      "transitions": [
+        {"condition": "caller disputes symptom onset, diagnosis timing, or requests manager/review", "target": "capture_dispute"},
+        {"condition": "caller accepts explanation", "target": "log_and_close"}
+      ]
+    },
+    {"id": "capture_dispute", "instructions": ["Capture the caller's dispute accurately in {{caller_dispute}} and state that a Claims Specialist can review it."], "transitions": [{"condition": "dispute captured", "target": "escalate"}]},
+    {
+      "id": "escalate",
+      "instructions": ["Create an escalation preserving verification, claim facts, coverage basis, caller dispute, and {{conversation_summary}}. Then transfer to a Claims Specialist without re-verification."],
+      "actions": [
+        {"type": "tool", "tool": "create_escalation", "arguments": {"member_id": "{{verification.member_id}}", "policy_number": "{{claim_result.policy_number}}", "claim_number": "{{claim_number}}", "category": "claim_rejection_review", "priority": "high", "description": "Verified claim result: {{claim_result}}. Coverage result: {{coverage_result}}. Caller dispute: {{caller_dispute}}. Summary: {{conversation_summary}}", "assigned_team": "Claims Specialist"}, "saveResponseAs": "escalation"},
+        {"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "05_Claim_Rejection_Reason", "intent": "claim_rejection_escalation", "summary": "{{conversation_summary}}", "related_policy_number": "{{claim_result.policy_number}}", "related_claim_number": "{{claim_number}}", "sentiment": "negative", "handoff_to": "Claims Specialist"}},
+        {"type": "tool", "tool": "transfer_to_human", "arguments": {"queue": "Claims Specialist", "context": "{{escalation}}", "skip_reverification": true}}
+      ],
+      "transitions": [{"condition": "transfer completes or fails", "target": "hard_end"}]
+    },
+    {
+      "id": "log_and_close",
+      "instructions": ["Close politely after giving the CRM-grounded explanation."],
+      "actions": [{"type": "tool", "tool": "log_interaction", "arguments": {"member_id": "{{verification.member_id}}", "bot_name": "05_Claim_Rejection_Reason", "intent": "claim_rejection_explanation", "summary": "Explained the CRM-recorded rejection reason and coverage basis.", "related_policy_number": "{{claim_result.policy_number}}", "related_claim_number": "{{claim_number}}"}}],
+      "transitions": [{"condition": "after closing", "target": "hard_end"}]
+    },
+    {"id": "hard_end", "instructions": ["Say nothing further. End silently."], "actions": [{"type": "tool", "tool": "end_interaction", "arguments": {}}], "transitions": []}
+  ]
+}
