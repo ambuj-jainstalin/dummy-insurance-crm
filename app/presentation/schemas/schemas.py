@@ -196,6 +196,9 @@ class ClaimDetail(ClaimSummary):
     settlement_utr: str | None = None
     tpa_reference_number: str | None = None
     assigned_adjuster: str | None = None
+    rejection_reason: str | None = None
+    assessment_notes: str | None = None
+    coverage_basis: str | None = None
     sla_due_date: date | None = None
     timeline: list[ClaimTimelineOut] = []
     queries: list[ClaimQueryOut] = []
@@ -203,6 +206,8 @@ class ClaimDetail(ClaimSummary):
 
 class PreAuthOut(ORMBase):
     preauth_number: str
+    case_number: str | None = None
+    scenario_key: str | None = None
     hospital_name: str
     requested_procedure: str
     requested_amount: float
@@ -210,6 +215,11 @@ class PreAuthOut(ORMBase):
     approved_amount: float
     validity_from: date | None = None
     validity_to: date | None = None
+    approved_at: datetime | None = None
+    delivery_status: str | None = None
+    pending_requirement: str | None = None
+    urgency: str | None = None
+    current_stage: str | None = None
 
 
 # --- Documents ---
@@ -223,6 +233,7 @@ class DocumentOut(ORMBase):
     requested_date: date
     due_date: date | None = None
     received_date: date | None = None
+    received_at: datetime | None = None
     rejection_reason: str | None = None
     requested_by: str
 
@@ -255,6 +266,7 @@ class ComplaintCreate(BaseModel):
     category: str
     priority: str = "medium"
     description: str
+    assigned_team: str | None = None
 
 
 # --- Interactions ---

@@ -29,6 +29,9 @@ class MemberRepository:
     def find_by_email(self, email: str) -> Member | None:
         return self.db.query(Member).filter(Member.email == email).first()
 
+    def find_by_health_card_number(self, card_number: str) -> Member | None:
+        return self.db.query(Member).filter(Member.health_card_number == card_number).first()
+
     def search(self, query: str) -> list[Member]:
         return (
             self.db.query(Member)
@@ -114,6 +117,9 @@ class ClaimRepository:
             .first()
         )
 
+    def find_by_id(self, claim_id: int) -> Claim | None:
+        return self.db.query(Claim).filter(Claim.id == claim_id).first()
+
     def find_by_member_id(self, member_id: str, status: str | None = None) -> list[Claim]:
         query = self.db.query(Claim).filter(Claim.member_id == member_id)
         if status:
@@ -129,7 +135,25 @@ class PreAuthRepository:
         return self.db.query(PreAuth).filter(PreAuth.preauth_number == preauth_number).first()
 
     def find_by_member_id(self, member_id: str) -> list[PreAuth]:
-        return self.db.query(PreAuth).filter(PreAuth.member_id == member_id).all()
+        return (
+            self.db.query(PreAuth)
+            .filter(PreAuth.member_id == member_id)
+            .order_by(PreAuth.id.asc())
+            .all()
+        )
+
+    def find_for_case(
+        self,
+        member_id: str,
+        scenario_key: str | None = None,
+        case_number: str | None = None,
+    ) -> PreAuth | None:
+        query = self.db.query(PreAuth).filter(PreAuth.member_id == member_id)
+        if scenario_key:
+            query = query.filter(PreAuth.scenario_key == scenario_key)
+        if case_number:
+            query = query.filter(PreAuth.case_number == case_number)
+        return query.order_by(PreAuth.id.asc()).first()
 
 
 class DocumentRepository:
@@ -142,6 +166,18 @@ class DocumentRepository:
             .filter(Document.member_id == member_id, Document.status == DocumentStatus.PENDING)
             .all()
         )
+
+    def find_by_member(
+        self,
+        member_id: str,
+        case_number: str | None = None,
+        claim_number: str | None = None,
+    ) -> list[Document]:
+        query = self.db.query(Document).filter(Document.member_id == member_id)
+        reference = case_number or claim_number
+        if reference:
+            query = query.filter(Document.related_entity_id == reference)
+        return query.order_by(Document.id.asc()).all()
 
     def find_by_id(self, document_id: int) -> Document | None:
         return self.db.query(Document).filter(Document.id == document_id).first()
