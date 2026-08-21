@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="/ui">Members</a>
+  <span>/</span>
+  <a href="/ui/members/{{ member.member_id }}">{{ member.full_name }}</a>
+  <span>/</span>
+  <span>Complaints</span>
+</div>
+
+<section class="member-hero">
+  <div>
+    <p class="eyebrow">Complaints</p>
+    <h1>{{ member.full_name }}</h1>
+    <p class="lede">{{ member.member_id }} · {{ complaints|length }} ticket{{ '' if complaints|length == 1 else 's' }}</p>
+  </div>
+</section>
+
+<section class="panel">
+  {% if complaints %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Ticket</th>
+        <th>Category</th>
+        <th>Priority</th>
+        <th>Status</th>
+        <th>Escalation</th>
+        <th>SLA</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in complaints %}
+      <tr>
+        <td>
+          <strong>{{ c.ticket_number }}</strong>
+          <div class="sub">{{ c.description }}</div>
+          {% if c.resolution_summary %}<div class="sub">Resolution: {{ c.resolution_summary }}</div>{% endif %}
+        </td>
+        <td>{{ c.category }}</td>
+        <td><span class="badge priority-{{ c.priority }}">{{ c.priority }}</span></td>
+        <td><span class="badge status-{{ c.status }}">{{ c.status }}</span></td>
+        <td>{{ c.escalation_level }} · {{ c.assigned_team }}</td>
+        <td>{{ c.sla_target_date }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No complaints for this member.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero-search">
+  <p class="eyebrow">Member lookup</p>
+  <h1>Find a member</h1>
+  <p class="lede">Search by member ID, name, mobile, or email — then open the Member 360 view bots use. Demo data covers major Indonesian cities.</p>
+
+  <form class="search-form" method="post" action="/ui/search">
+    <label class="sr-only" for="q">Search members</label>
+    <input id="q" name="q" type="search" value="{{ query }}" placeholder="e.g. MEM004, Dewi, 081234567893" required minlength="2" autofocus>
+    <button type="submit">Search</button>
+  </form>
+</section>
+
+{% if query %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>Results for “{{ query }}”</h2>
+    <span class="muted">{{ results|length }} match{{ '' if results|length == 1 else 'es' }}</span>
+  </div>
+  {% if results %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Member</th>
+        <th>Mobile</th>
+        <th>Status</th>
+        <th>KYC</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in results %}
+      <tr>
+        <td>
+          <a class="entity-link" href="/ui/members/{{ m.member_id }}">{{ m.full_name }}</a>
+          <div class="sub">{{ m.member_id }}</div>
+        </td>
+        <td>{{ m.mobile }}</td>
+        <td><span class="badge status-{{ m.status }}">{{ m.status }}</span></td>
+        <td>{{ m.kyc_status }}</td>
+        <td><a class="btn-text" href="/ui/members/{{ m.member_id }}">Open 360</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No members matched that query.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Demo roster</h2>
+    <span class="muted">Nine seeded personas</span>
+  </div>
+  <div class="roster">
+    {% for m in demo_members %}
+    <a class="roster-item" href="/ui/members/{{ m.member_id }}">
+      <span class="roster-id">{{ m.member_id }}</span>
+      <strong>{{ m.name }}</strong>
+      <span class="roster-scenario">{{ m.scenario }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

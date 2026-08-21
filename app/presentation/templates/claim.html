@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="/ui">Members</a>
+  <span>/</span>
+  <a href="/ui/members/{{ claim.member_id }}">{{ claim.member_id }}</a>
+  <span>/</span>
+  <span>{{ claim.claim_number }}</span>
+</div>
+
+<section class="member-hero">
+  <div>
+    <p class="eyebrow">Claim</p>
+    <h1>{{ claim.claim_number }}</h1>
+    <p class="lede">
+      {{ claim.claim_type }}
+      {% if claim.hospital_name %} · {{ claim.hospital_name }}{% endif %}
+      {% if claim.policy_number %} · <a class="entity-link" href="/ui/policies/{{ claim.policy_number }}">{{ claim.policy_number }}</a>{% endif %}
+    </p>
+  </div>
+  <div class="hero-meta">
+    <span class="badge status-{{ claim.status }}">{{ claim.status }}</span>
+    {% if claim.current_stage %}<span class="badge">{{ claim.current_stage }}</span>{% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Amounts</h2></div>
+  <dl class="kv dense">
+    <div><dt>Claimed</dt><dd>Rp {{ "{:,.0f}".format(claim.claimed_amount) }}</dd></div>
+    <div><dt>Approved</dt><dd>Rp {{ "{:,.0f}".format(claim.approved_amount) }}</dd></div>
+    <div><dt>Deduction</dt><dd>Rp {{ "{:,.0f}".format(claim.deduction_amount) }}</dd></div>
+    <div><dt>Settlement</dt><dd>Rp {{ "{:,.0f}".format(claim.settlement_amount) }}</dd></div>
+    {% if claim.deduction_reasons %}<div class="full"><dt>Deduction reasons</dt><dd>{{ claim.deduction_reasons }}</dd></div>{% endif %}
+    {% if claim.settlement_date %}<div><dt>Settled on</dt><dd>{{ claim.settlement_date }} · {{ claim.settlement_mode or "—" }}</dd></div>{% endif %}
+    {% if claim.settlement_utr %}<div><dt>UTR</dt><dd>{{ claim.settlement_utr }}</dd></div>{% endif %}
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Clinical details</h2></div>
+  <dl class="kv dense">
+    <div><dt>Member</dt><dd><a class="entity-link" href="/ui/members/{{ claim.member_id }}">{{ claim.member_id }}</a></dd></div>
+    <div><dt>Diagnosis</dt><dd>{{ claim.diagnosis or "—" }}</dd></div>
+    <div><dt>Procedure</dt><dd>{{ claim.procedure_name or "—" }}</dd></div>
+    <div><dt>ICD-10</dt><dd>{{ claim.icd10_code or "—" }}</dd></div>
+    <div><dt>Admission</dt><dd>{{ claim.admission_date or "—" }} → {{ claim.discharge_date or "—" }}</dd></div>
+    <div><dt>TPA ref</dt><dd>{{ claim.tpa_reference_number or "—" }}</dd></div>
+    <div><dt>Adjuster</dt><dd>{{ claim.assigned_adjuster or "—" }}</dd></div>
+    <div><dt>SLA due</dt><dd>{{ claim.sla_due_date or "—" }}</dd></div>
+  </dl>
+</section>
+
+{% if claim.queries %}
+<section class="panel accent">
+  <div class="panel-head"><h2>Queries</h2></div>
+  <ul class="plain-list">
+    {% for q in claim.queries %}
+    <li>
+      <strong>{{ q.status }}</strong> · raised {{ q.raised_date }} · due {{ q.response_due_date }}
+      <div>{{ q.query_text }}</div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Timeline</h2></div>
+  {% if claim.timeline %}
+  <ol class="timeline">
+    {% for t in claim.timeline|sort(attribute='occurred_at') %}
+    <li>
+      <time>{{ t.occurred_at.strftime('%Y-%m-%d %H:%M') if t.occurred_at else "" }}</time>
+      <strong>{{ t.stage }}</strong>
+      <span class="badge status-{{ t.status }}">{{ t.status }}</span>
+      {% if t.notes %}<p class="sub">{{ t.notes }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="empty">No timeline events.</p>
+  {% endif %}
+</section>
+{% endblock %}

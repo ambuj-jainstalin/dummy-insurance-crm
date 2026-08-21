@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="/ui">Members</a>
+  <span>/</span>
+  <span>{{ policy.policy_number }}</span>
+</div>
+
+<section class="member-hero">
+  <div>
+    <p class="eyebrow">Policy details</p>
+    <h1>{{ policy.product_name }}</h1>
+    <p class="lede">{{ policy.policy_number }} · {{ policy.insurer_name }} · TPA {{ policy.tpa_name }}</p>
+  </div>
+  <div class="hero-meta">
+    <span class="badge status-{{ policy.status }}">{{ policy.status }}</span>
+    <span class="badge">{{ policy.policy_type }}</span>
+    <span class="badge">Premium {{ policy.premium_payment_status }}</span>
+  </div>
+</section>
+
+<section class="panel accent">
+  <div class="panel-head"><h2>Term & renewals</h2></div>
+  <div class="term-grid">
+    <div class="term-card">
+      <span class="term-label">Start date</span>
+      <strong>{{ policy.start_date }}</strong>
+      <span class="sub">Current policy year begins</span>
+    </div>
+    <div class="term-card">
+      <span class="term-label">Expiry date</span>
+      <strong>{{ policy.end_date }}</strong>
+      <span class="sub">Coverage ends unless renewed</span>
+    </div>
+    <div class="term-card">
+      <span class="term-label">Next renewal</span>
+      <strong>{{ policy.renewal_date }}</strong>
+      {% if policy.grace_period_end_date %}
+      <span class="sub">Grace until {{ policy.grace_period_end_date }}</span>
+      {% else %}
+      <span class="sub">Scheduled renewal date</span>
+      {% endif %}
+    </div>
+    <div class="term-card">
+      <span class="term-label">Times renewed</span>
+      <strong>{{ policy.times_renewed }}</strong>
+      <span class="sub">
+        {% if policy.original_inception_date %}
+        Inception {{ policy.original_inception_date }}
+        {% else %}
+        Since first issue
+        {% endif %}
+      </span>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Overview</h2></div>
+  <dl class="kv dense">
+    <div><dt>Product code</dt><dd>{{ policy.product_code }}</dd></div>
+    <div><dt>Sum insured</dt><dd>Rp {{ "{:,.0f}".format(policy.sum_insured) }}</dd></div>
+    <div><dt>Premium</dt><dd>Rp {{ "{:,.0f}".format(policy.premium_amount) }} / {{ policy.premium_frequency }}</dd></div>
+    <div><dt>Last premium paid</dt><dd>{{ policy.last_premium_paid_date or "—" }}</dd></div>
+    <div><dt>Co-pay</dt><dd>{{ policy.co_pay_percent }}% (non-network {{ policy.co_pay_non_network_percent }}%)</dd></div>
+    <div><dt>Deductible</dt><dd>Rp {{ "{:,.0f}".format(policy.deductible_amount) }}</dd></div>
+    <div><dt>NCB</dt><dd>{{ policy.no_claim_bonus_percent }}% · Rp {{ "{:,.0f}".format(policy.ncb_amount) }}</dd></div>
+    <div><dt>Coverage area</dt><dd>{{ policy.geographic_coverage }}</dd></div>
+    <div><dt>Helpline</dt><dd>{{ policy.tpa_helpline }}</dd></div>
+    <div><dt>Agent</dt><dd>{% if policy.agent_name %}{{ policy.agent_name }}{% if policy.agent_contact %} · {{ policy.agent_contact }}{% endif %}{% else %}—{% endif %}</dd></div>
+    <div><dt>Covered members</dt><dd>{% for mid in policy.covered_members %}<a class="entity-link" href="/ui/members/{{ mid }}">{{ mid }}</a>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</dd></div>
+    {% if policy.employer_name %}<div><dt>Employer</dt><dd>{{ policy.employer_name }}</dd></div>{% endif %}
+    {% if policy.policy_document_url %}<div><dt>Document</dt><dd><a href="{{ policy.policy_document_url }}" target="_blank" rel="noopener">Policy PDF</a></dd></div>{% endif %}
+  </dl>
+</section>
+
+{% if policy.utilization %}
+<section class="panel">
+  <div class="panel-head"><h2>Utilization · {{ policy.utilization.policy_year }}</h2></div>
+  <div class="util-bars">
+    <div>
+      <div class="util-label"><span>Used</span><span>Rp {{ "{:,.0f}".format(policy.utilization.sum_insured_utilized) }} / Rp {{ "{:,.0f}".format(policy.utilization.sum_insured_total) }}</span></div>
+      {% set pct = (policy.utilization.sum_insured_utilized / policy.utilization.sum_insured_total * 100) if policy.utilization.sum_insured_total else 0 %}
+      <div class="bar"><span style="width: {{ [pct, 100]|min }}%"></span></div>
+    </div>
+    <dl class="kv dense">
+      <div><dt>Remaining</dt><dd>Rp {{ "{:,.0f}".format(policy.utilization.sum_insured_remaining) }}</dd></div>
+      <div><dt>Claims YTD</dt><dd>{{ policy.utilization.claim_count_ytd }}</dd></div>
+      <div><dt>Restoration</dt><dd>{{ "Used" if policy.utilization.restoration_used else "Available" }} · Rp {{ "{:,.0f}".format(policy.utilization.restoration_remaining) }}</dd></div>
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Benefits</h2></div>
+  {% if policy.benefits %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Benefit</th>
+        <th>Limit</th>
+        <th>Utilized</th>
+        <th>Remaining</th>
+        <th>Waiting</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in policy.benefits %}
+      <tr>
+        <td>{{ b.display_name }}<div class="sub">{{ b.category }} · {{ b.covered }}</div></td>
+        <td>{% if b.limit_amount is not none %}Rp {{ "{:,.0f}".format(b.limit_amount) }}{% else %}—{% endif %}<div class="sub">{{ b.limit_type }}</div></td>
+        <td>Rp {{ "{:,.0f}".format(b.utilized_amount) }}</td>
+        <td>{% if b.remaining_amount is not none %}Rp {{ "{:,.0f}".format(b.remaining_amount) }}{% else %}—{% endif %}</td>
+        <td>{{ b.waiting_period_days }}d {% if b.waiting_period_met %}<span class="badge status-active">met</span>{% else %}<span class="badge status-grace_period">open</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No benefit categories on this policy.</p>
+  {% endif %}
+</section>
+
+{% if policy.waiting_periods %}
+<section class="panel">
+  <div class="panel-head"><h2>Waiting periods</h2></div>
+  <ul class="plain-list">
+    {% for w in policy.waiting_periods %}
+    <li>
+      <strong>{{ w.period_type }}</strong> — {{ w.waiting_days }} days
+      <span class="badge {% if w.met %}status-active{% else %}status-grace_period{% endif %}">{{ "met" if w.met else "not met" }}</span>
+      {% if w.description %}<div class="sub">{{ w.description }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if policy.exclusions %}
+<section class="panel">
+  <div class="panel-head"><h2>Exclusions</h2></div>
+  <ul class="plain-list">
+    {% for e in policy.exclusions %}
+    <li><strong>{{ e.exclusion_code }}</strong> — {{ e.description }}{% if e.permanent %} <span class="sub">(permanent)</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Network hospitals</h2><span class="muted">{{ hospitals|length }}</span></div>
+  {% if hospitals %}
+  <table class="data-table">
+    <thead>
+      <tr><th>Hospital</th><th>City</th><th>Tier</th><th>Cashless</th></tr>
+    </thead>
+    <tbody>
+      {% for h in hospitals %}
+      <tr>
+        <td>{{ h.name }}<div class="sub">{{ h.specialties }}</div></td>
+        <td>{{ h.city }}, {{ h.state }}</td>
+        <td>{{ h.network_tier }}</td>
+        <td>{{ "Yes" if h.cashless_enabled else "No" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No network hospitals linked.</p>
+  {% endif %}
+</section>
+{% endblock %}

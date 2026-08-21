@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="crumb">
+  <a href="/ui">Members</a>
+  <span>/</span>
+  <span>{{ view.member.member_id }}</span>
+</div>
+
+<section class="member-hero">
+  <div>
+    <p class="eyebrow">Member 360</p>
+    <h1>{{ view.member.full_name }}</h1>
+    <p class="lede">{{ view.member.member_id }} · {{ view.member.city }}, {{ view.member.state }} · {{ view.member.mobile }}</p>
+  </div>
+  <div class="hero-meta">
+    <span class="badge status-{{ view.member.status }}">{{ view.member.status }}</span>
+    <span class="badge">KYC {{ view.member.kyc_status }}</span>
+    <span class="badge">{{ view.member.member_type }}</span>
+  </div>
+</section>
+
+{% if view.action_items %}
+<section class="panel accent">
+  <div class="panel-head">
+    <h2>Action items</h2>
+    <span class="muted">{{ view.action_items|length }}</span>
+  </div>
+  <ul class="action-list">
+    {% for item in view.action_items %}
+    <li>
+      <span class="badge priority-{{ item.priority }}">{{ item.priority }}</span>
+      <div>
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.description }}</p>
+        {% if item.due_date %}<p class="sub">Due {{ item.due_date }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if view.bot_hints and (view.bot_hints.handoff_bot or view.bot_hints.suggested_next_questions) %}
+<section class="panel">
+  <div class="panel-head"><h2>Bot hints</h2></div>
+  <dl class="kv">
+    {% if view.bot_hints.handoff_bot %}
+    <div><dt>Handoff</dt><dd>{{ view.bot_hints.handoff_bot }}</dd></div>
+    {% endif %}
+    <div><dt>Escalate</dt><dd>{{ "Yes" if view.bot_hints.escalation_recommended else "No" }}</dd></div>
+  </dl>
+  {% if view.bot_hints.suggested_next_questions %}
+  <ul class="plain-list">
+    {% for q in view.bot_hints.suggested_next_questions %}
+    <li>{{ q }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-head"><h2>Profile</h2></div>
+    <dl class="kv">
+      <div><dt>Email</dt><dd>{{ view.member.email }}</dd></div>
+      <div><dt>DOB</dt><dd>{{ view.member.dob }}</dd></div>
+      <div><dt>Health card</dt><dd>{{ view.member.health_card_number or "—" }}</dd></div>
+      <div><dt>TPA member</dt><dd>{{ view.member.tpa_member_id or "—" }}</dd></div>
+      <div><dt>Bank</dt><dd>{% if view.member.bank_name %}{{ view.member.bank_name }}{% if view.member.bank_ifsc %} ({{ view.member.bank_ifsc }}){% endif %}{% else %}—{% endif %}</dd></div>
+      <div><dt>Nominee</dt><dd>{{ view.member.nominee_name or "—" }}{% if view.member.nominee_relation %} ({{ view.member.nominee_relation }}){% endif %}</dd></div>
+      <div><dt>Address</dt><dd>{{ view.member.address_line }}, {{ view.member.city }} {{ view.member.pincode }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Dependents</h2></div>
+    {% if view.dependents %}
+    <ul class="plain-list">
+      {% for d in view.dependents %}
+      <li>
+        <a class="entity-link" href="/ui/members/{{ d.member_id }}">{{ d.full_name }}</a>
+        <span class="sub">{{ d.relationship_to_primary }} · {{ d.member_id }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No dependents on file.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Policies</h2><span class="muted">Click a policy for full details</span></div>
+  {% if view.policies %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Policy</th>
+        <th>Product</th>
+        <th>Term</th>
+        <th>Renewals</th>
+        <th>Status</th>
+        <th>Sum insured</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in view.policies %}
+      <tr class="click-row" onclick="window.location='/ui/policies/{{ p.policy_number }}'">
+        <td>
+          <a class="entity-link" href="/ui/policies/{{ p.policy_number }}">{{ p.policy_number }}</a>
+          <div class="sub">{{ p.policy_type }}</div>
+        </td>
+        <td>{{ p.product_name }}</td>
+        <td>
+          {{ p.start_date }}
+          <div class="sub">expires {{ p.end_date }}</div>
+        </td>
+        <td>
+          {{ p.times_renewed }}×
+          <div class="sub">next {{ p.renewal_date }}</div>
+        </td>
+        <td><span class="badge status-{{ p.status }}">{{ p.status }}</span></td>
+        <td>
+          Rp {{ "{:,.0f}".format(p.sum_insured) }}
+          <div class="sub">Rp {{ "{:,.0f}".format(p.premium_amount) }} · {{ p.premium_payment_status }}</div>
+        </td>
+        <td><a class="btn-text" href="/ui/policies/{{ p.policy_number }}">View details</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No policies linked.</p>
+  {% endif %}
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-head"><h2>Open claims</h2></div>
+    {% if view.open_claims %}
+    <table class="data-table compact">
+      <thead><tr><th>Claim</th><th>Status</th><th>Amount</th></tr></thead>
+      <tbody>
+        {% for c in view.open_claims %}
+        <tr>
+          <td>
+            <a class="entity-link" href="/ui/claims/{{ c.claim_number }}">{{ c.claim_number }}</a>
+            <div class="sub">{{ c.claim_type }} · {{ c.hospital_name or "—" }}</div>
+          </td>
+          <td><span class="badge status-{{ c.status }}">{{ c.status }}</span></td>
+          <td>Rp {{ "{:,.0f}".format(c.claimed_amount) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No open claims.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Pending documents</h2>
+    </div>
+    {% if view.pending_documents %}
+    <ul class="plain-list">
+      {% for d in view.pending_documents %}
+      <li>
+        <strong>{{ d.document_type.replace('_', ' ').title() }}</strong>
+        <div class="sub">For {{ d.related_entity_type }} {{ d.related_entity_id }} · due {{ d.due_date or "—" }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No pending documents.</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Open complaints</h2>
+      <a class="btn-text" href="/ui/members/{{ view.member.member_id }}/complaints">View all</a>
+    </div>
+    {% if view.open_complaints %}
+    <ul class="plain-list">
+      {% for c in view.open_complaints %}
+      <li>
+        <strong>{{ c.ticket_number }}</strong>
+        <span class="badge status-{{ c.status }}">{{ c.status }}</span>
+        <span class="badge">{{ c.escalation_level }}</span>
+        <div class="sub">{{ c.category }} · {{ c.description[:100] }}{% if c.description|length > 100 %}…{% endif %}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No open complaints.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Recent interactions</h2></div>
+    {% if view.recent_interactions %}
+    <ul class="plain-list">
+      {% for i in view.recent_interactions %}
+      <li>
+        <strong>{{ i.bot_name or i.channel }}</strong>
+        <span class="sub">{{ i.occurred_at.strftime('%Y-%m-%d %H:%M') if i.occurred_at else "" }}</span>
+        <div class="sub">{{ i.summary }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No recent interactions.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
